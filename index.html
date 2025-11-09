@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Unit Converter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      body {
+        font-family: 'Inter', sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+      
+      /* Style for the highlighting from AI */
+      mark {
+        background-color: #3b82f6; /* bg-blue-600 */
+        color: #ffffff;
+        padding: 3px 6px;
+        border-radius: 4px;
+        font-weight: 500;
+      }
+    </style>
+  <script type="importmap">
+{
+  "imports": {
+    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.29.0"
+  }
+}
+</script>
+<link rel="stylesheet" href="/index.css">
+</head>
+  <body class="bg-slate-900">
+    <div id="app-container">
+      <div class="min-h-screen text-slate-200 flex flex-col items-center justify-center p-4 selection:bg-blue-500/30">
+        <div class="w-full max-w-4xl mx-auto">
+          <header class="text-center mb-8">
+            <h1 class="text-4xl sm:text-5xl font-bold bg-gradient-to-r from-blue-400 to-emerald-400 text-transparent bg-clip-text pb-2">
+              AI-Powered Unit Converter
+            </h1>
+            <p class="text-slate-400 mt-2 max-w-2xl mx-auto">
+              Paste any text with imperial units. Our AI will find, interpret, and convert them to metric, even with typos.
+            </p>
+          </header>
+
+          <section class="w-full max-w-4xl mx-auto mb-6 bg-slate-800/50 border border-slate-700 rounded-xl p-6">
+            <label for="apiKey" class="block font-semibold text-slate-300 mb-2">
+                Your Google Gemini API Key
+            </label>
+            <div class="flex flex-col sm:flex-row items-center space-y-2 sm:space-y-0 sm:space-x-2">
+                <input
+                type="password"
+                id="apiKey"
+                placeholder="Enter your API Key here"
+                class="w-full p-3 bg-slate-900/80 border border-slate-600 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all duration-300 text-slate-300 placeholder-slate-500"
+                />
+                <button id="saveApiKey" class="w-full sm:w-auto px-5 py-3 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-emerald-500 transition-colors whitespace-nowrap">Save Key</button>
+            </div>
+            <p class="text-xs text-slate-500 mt-2">
+                Your API key is stored locally in your browser. 
+                <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:underline">Get an API key from Google AI Studio</a>.
+            </p>
+          </section>
+  
+          <main class="bg-slate-800/50 backdrop-blur-sm border border-slate-700 rounded-xl shadow-2xl p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="flex flex-col space-y-4">
+              <label for="inputText" class="font-semibold text-slate-300">
+                Input Text
+              </label>
+              <textarea
+                id="inputText"
+                placeholder="Example: A 2 lbs steak, 6 ich tall..."
+                class="w-full h-64 lg:h-full p-4 bg-slate-900/80 border border-slate-600 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all duration-300 resize-none text-slate-300 placeholder-slate-500"
+              >The 5fl oz bottle, an 8oz chocolate bar, a 5 gallon tank, a 1.5 miles trip, and 1 acre of land. Also, it was 72F outside.</textarea>
+            </div>
+  
+            <div class="flex flex-col space-y-4">
+              <label for="outputText" class="font-semibold text-slate-300">
+                Converted Text
+              </label>
+              <div
+                id="outputText"
+                class="w-full h-64 lg:h-full p-4 bg-slate-900/80 border border-slate-600 rounded-md overflow-y-auto prose prose-invert prose-p:my-2 prose-p:text-slate-300"
+              >
+                <p class="text-slate-500">Metric results will appear here...</p>
+              </div>
+            </div>
+            
+            <div class="lg:col-span-2 mt-4">
+               <button
+                id="convertButton"
+                class="w-full flex items-center justify-center px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-blue-500 transition-all duration-300 disabled:bg-slate-600 disabled:cursor-not-allowed group"
+              >
+                <!-- Button content will be set by JS -->
+              </button>
+            </div>
+          </main>
+          <footer class="text-center mt-8">
+              <p class="text-sm text-slate-500">Powered by Google Gemini</p>
+          </footer>
+        </div>
+      </div>
+    </div>
+    
+    <script type="module">
+      import { GoogleGenAI, Type } from "@google/genai";
+
+      // --- UI Elements ---
+      const inputTextEl = document.getElementById('inputText');
+      const outputTextEl = document.getElementById('outputText');
+      const convertButtonEl = document.getElementById('convertButton');
+      const apiKeyEl = document.getElementById('apiKey');
+      const saveApiKeyBtn = document.getElementById('saveApiKey');
+
+      // --- State ---
+      let isLoading = false;
+
+      // --- SVG Icons ---
+      const SPINNER_SVG = `
+        <svg class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>`;
+      
+      const WAND_ICON_SVG = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="transition-transform duration-300 group-hover:rotate-12">
+          <path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M17.8 11.8 19 13"/><path d="M15 9h.01"/><path d="M17.8 6.2 19 5"/><path d="m3 21 9-9"/><path d="M12.2 6.2 11 5"/>
+        </svg>`;
+
+      // --- Gemini AI Service ---
+      const convertUnitsWithAI = async (text, apiKey) => {
+        if (!apiKey) {
+          throw new Error("API Key is missing. Please enter your Google Gemini API Key.");
+        }
+        const ai = new GoogleGenAI({ apiKey });
+        const model = "gemini-2.5-flash";
+
+        const responseSchema = {
+          type: Type.OBJECT,
+          properties: {
+            convertedText: {
+              type: Type.STRING,
+              description: "The full input text with all imperial units converted to metric. Each conversion must be wrapped in <mark> tags using the format '<mark>METRIC_VALUE METRIC_UNIT (ORIGINAL_VALUE ORIGINAL_UNIT)</mark>'."
+            }
+          },
+          required: ['convertedText'],
+        };
+
+        const systemInstruction = `You are a highly accurate unit conversion assistant. Your task is to process a given text, identify all imperial measurements, and convert them to their appropriate metric equivalents.
+- You must handle variations in unit names, including full names (e.g., 'inches'), abbreviations (e.g., 'in'), symbols (e.g., '\"' for inches, '\'' for feet), and common misspellings (e.g., 'ich', 'gaallon').
+- You must correctly interpret values with missing spaces between the number and the unit (e.g., '5ft').
+- Pay close attention to context to differentiate between mass units (like 'oz' for ounces) and fluid volume units (like 'fl oz' for fluid ounces).
+- Convert temperatures from Fahrenheit (e.g., 72F, 72°F, 72 Fahrenheit) to Celsius.
+- Your output must be a single JSON object that adheres to the provided schema.`;
+
+        const prompt = `Please process the following text: "${text}". Convert all imperial units to metric. The output should be the complete, original text but with the converted values highlighted. The format for each replacement must be: "<mark>METRIC_VALUE METRIC_UNIT (ORIGINAL_VALUE ORIGINAL_UNIT)</mark>". For example, if the input is "a 5ft pole", the output should contain "...a <mark>1.52 m (5ft)</mark> pole...". Ensure the entire text is returned, not just the conversions.`;
+
+        try {
+          const response = await ai.models.generateContent({
+              model: model,
+              contents: prompt,
+              config: {
+                systemInstruction: systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: responseSchema,
+                temperature: 0.1,
+              }
+          });
+
+          const jsonString = response.text.trim();
+          const parsedResponse = JSON.parse(jsonString);
+
+          if (parsedResponse && typeof parsedResponse.convertedText === 'string') {
+              return parsedResponse.convertedText;
+          } else {
+              throw new Error("AI response did not match the expected format.");
+          }
+        } catch (error) {
+          console.error("Error calling Gemini API:", error);
+          if (error.message && error.message.includes('API key not valid')) {
+            throw new Error("Your API key is not valid. Please check it and try again.");
+          }
+          throw new Error("The AI model failed to process the request. Please try again.");
+        }
+      };
+
+      // --- UI Update Functions ---
+      const setButtonState = (loading) => {
+        if (loading) {
+          convertButtonEl.disabled = true;
+          convertButtonEl.innerHTML = `
+            ${SPINNER_SVG}
+            <span class="ml-2">Converting...</span>
+          `;
+        } else {
+          const hasText = inputTextEl.value.trim().length > 0;
+          convertButtonEl.disabled = !hasText;
+          convertButtonEl.innerHTML = `
+            ${WAND_ICON_SVG}
+            <span class="ml-2">Convert with AI</span>
+          `;
+        }
+      };
+      
+      const setOutputState = (state, content = '') => {
+        switch (state) {
+          case 'loading':
+            outputTextEl.innerHTML = `
+              <div class="flex items-center justify-center h-full">
+                ${SPINNER_SVG}
+                <span class="ml-3 text-slate-400">AI is thinking...</span>
+              </div>`;
+            break;
+          case 'error':
+            outputTextEl.innerHTML = `
+              <div class="flex items-center justify-center h-full text-red-400">
+                <p>${content}</p>
+              </div>`;
+            break;
+          case 'success':
+            outputTextEl.innerHTML = content;
+            break;
+          case 'idle':
+            outputTextEl.innerHTML = `<p class="text-slate-500">Metric results will appear here...</p>`;
+            break;
+        }
+      };
+
+      // --- Event Handlers ---
+      const handleConvert = async () => {
+        const apiKey = apiKeyEl.value.trim();
+        if (!apiKey) {
+            setOutputState('error', 'Please enter and save your Google Gemini API Key above.');
+            return;
+        }
+
+        if (isLoading || !inputTextEl.value.trim()) return;
+        
+        isLoading = true;
+        setButtonState(true);
+        setOutputState('loading');
+
+        try {
+          const result = await convertUnitsWithAI(inputTextEl.value, apiKey);
+          setOutputState('success', result);
+        } catch (err) {
+          const errorMessage = err instanceof Error ? err.message : 'An unknown error occurred.';
+          setOutputState('error', `Failed to convert units. ${errorMessage}`);
+          console.error(err);
+        } finally {
+          isLoading = false;
+          setButtonState(false);
+        }
+      };
+
+      const handleSaveKey = () => {
+        const apiKey = apiKeyEl.value.trim();
+        if (apiKey) {
+            localStorage.setItem('gemini-api-key', apiKey);
+            saveApiKeyBtn.textContent = 'Saved!';
+            setTimeout(() => {
+                saveApiKeyBtn.textContent = 'Save Key';
+            }, 2000);
+        }
+      };
+
+      // --- Initialization ---
+      const init = () => {
+        convertButtonEl.addEventListener('click', handleConvert);
+        inputTextEl.addEventListener('input', () => setButtonState(isLoading));
+        saveApiKeyBtn.addEventListener('click', handleSaveKey);
+
+        const savedKey = localStorage.getItem('gemini-api-key');
+        if (savedKey) {
+            apiKeyEl.value = savedKey;
+        }
+
+        setButtonState(false); // Initial state
+      };
+
+      init();
+
+    </script>
+  <script type="module" src="/index.tsx"></script>
+</body>
+</html>
